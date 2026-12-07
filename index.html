@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sage Intacct AP integration demo</title>
+<style>
+  :root {
+    color-scheme: light;
+    --ink: #1c2430;
+    --muted: #5a6676;
+    --line: #e3e8ef;
+    --bg: #f7f9fc;
+    --card: #ffffff;
+    --accent: #1f6feb;
+    --accent-soft: #eef4ff;
+    --ok: #137a4b;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: var(--ink);
+    background: var(--bg);
+    line-height: 1.55;
+  }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 56px 24px 80px; }
+  header h1 { font-size: 30px; margin: 0 0 8px; letter-spacing: -0.02em; }
+  header p.lead { font-size: 18px; color: var(--muted); margin: 0 0 8px; max-width: 64ch; }
+  .meta { font-size: 14px; color: var(--muted); margin-top: 18px; }
+  .meta a { color: var(--accent); text-decoration: none; }
+  section { margin-top: 44px; }
+  h2 { font-size: 20px; margin: 0 0 14px; letter-spacing: -0.01em; }
+  p { margin: 0 0 14px; max-width: 70ch; }
+  .steps { display: grid; gap: 12px; counter-reset: step; }
+  .step {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 16px 18px 16px 56px;
+    position: relative;
+  }
+  .step::before {
+    counter-increment: step;
+    content: counter(step);
+    position: absolute;
+    left: 16px; top: 16px;
+    width: 26px; height: 26px;
+    border-radius: 50%;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+    font-size: 14px;
+    display: grid; place-items: center;
+  }
+  .step h3 { margin: 0 0 4px; font-size: 15px; }
+  .step p { margin: 0; color: var(--muted); font-size: 14px; }
+  .calls { display: grid; gap: 16px; }
+  .call {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .call .bar {
+    display: flex; align-items: center; gap: 10px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--line);
+  }
+  .verb {
+    font-family: var(--mono);
+    font-size: 12px; font-weight: 700;
+    color: var(--ok);
+    background: #e7f6ee;
+    padding: 2px 8px; border-radius: 6px;
+  }
+  .path { font-family: var(--mono); font-size: 13px; color: var(--ink); }
+  .call .label { margin-left: auto; font-size: 13px; color: var(--muted); }
+  pre {
+    margin: 0;
+    padding: 14px 16px;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: #27313f;
+    background: #fbfcfe;
+    overflow-x: auto;
+  }
+  .note {
+    background: var(--accent-soft);
+    border: 1px solid #d4e3ff;
+    border-radius: 12px;
+    padding: 16px 18px;
+    font-size: 14px;
+    color: #24405f;
+  }
+  footer {
+    margin-top: 56px;
+    padding-top: 22px;
+    border-top: 1px solid var(--line);
+    font-size: 13px;
+    color: var(--muted);
+  }
+  footer a { color: var(--accent); text-decoration: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Sage Intacct AP integration demo</h1>
+    <p class="lead">A working stand-in for a Sage Intacct REST sandbox. An accounts-payable integration can be built and tested against it straight away, then pointed at a real sandbox the day Sage provisions one.</p>
+    <p class="meta">Built and running. Walkthrough by Ehtisham Zaki, <a href="https://github.com/ehtishamzaki">github.com/ehtishamzaki</a></p>
+  </header>
+
+  <section>
+    <h2>What it covers</h2>
+    <p>The job needs three read-only pulls from Sage Intacct over OAuth: the company list, the AP suppliers, and the AP transactions. The stand-in serves exactly those, behind the real OAuth 2.0 authorization code flow and in the same response envelope the live Intacct REST API returns. A coder develops against stable data instead of waiting on a Sage account-manager provisioning step.</p>
+  </section>
+
+  <section>
+    <h2>The OAuth handshake</h2>
+    <div class="steps">
+      <div class="step">
+        <h3>Authorize</h3>
+        <p>Call the authorize endpoint with the client id, redirect URI and state. Back comes a 302 carrying an authorization code.</p>
+      </div>
+      <div class="step">
+        <h3>Exchange the code</h3>
+        <p>Post the code with the client id and secret. Back comes a Bearer access token and a refresh token.</p>
+      </div>
+      <div class="step">
+        <h3>Read</h3>
+        <p>Call the three object endpoints with the access token. Read-only, so any write returns 405.</p>
+      </div>
+      <div class="step">
+        <h3>Refresh</h3>
+        <p>When the access token expires, post the refresh token for a new one. The sync keeps running with no human in the loop.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>The three calls</h2>
+    <div class="calls">
+      <div class="call">
+        <div class="bar"><span class="verb">GET</span><span class="path">/objects/company-config/entity</span><span class="label">Company list</span></div>
+<pre>{
+  "ia::result": [
+    { "id": "100", "name": "Appledorne Holdings Ltd", "currency": "GBP" },
+    { "id": "200", "name": "Appledorne Trading UK", "currency": "GBP" },
+    { "id": "300", "name": "Appledorne US Inc", "currency": "USD" }
+  ],
+  "ia::meta": { "totalCount": 3 }
+}</pre>
+      </div>
+      <div class="call">
+        <div class="bar"><span class="verb">GET</span><span class="path">/objects/accounts-payable/vendor</span><span class="label">AP suppliers</span></div>
+<pre>{
+  "ia::result": [
+    { "id": "V-0001", "name": "Northfield Office Supplies", "totalDue": 1840.5, "currency": "GBP", "entity": "200" },
+    { "id": "V-0004", "name": "Hudson Hardware LLC", "totalDue": 4310.75, "currency": "USD", "entity": "300" }
+  ],
+  "ia::meta": { "totalCount": 5 }
+}</pre>
+      </div>
+      <div class="call">
+        <div class="bar"><span class="verb">GET</span><span class="path">/objects/accounts-payable/bill</span><span class="label">AP transactions</span></div>
+<pre>{
+  "ia::result": [
+    { "billNumber": "NF-88213", "documentType": "Bill", "state": "posted", "totalDue": 1840.5, "vendorId": "V-0001", "entity": "200" },
+    { "billNumber": "HH-7741", "documentType": "Bill", "state": "posted", "totalDue": 4310.75, "vendorId": "V-0004", "entity": "300" }
+  ],
+  "ia::meta": { "totalCount": 5 }
+}</pre>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Multi-entity</h2>
+    <p>Reads honour the X-IA-API-Param-Entity header, the same way the live API scopes a request to one entity, so a sync can pull a single company or all of them.</p>
+  </section>
+
+  <section>
+    <h2>Moving to the real sandbox</h2>
+    <p class="note">A real Intacct sandbox with modifiable data is a Sage licensing step: a Web Services developer subscription or your own Sage account manager, not a free self-serve signup. An integration built against this stand-in moves across by changing the base URL to api.intacct.com and dropping in the real client id and secret. Multi-entity scoping already uses the live X-IA-API-Param-Entity header, so nothing is throwaway.</p>
+  </section>
+
+  <footer>
+    Ehtisham Zaki, senior .NET and integration developer. <a href="https://github.com/ehtishamzaki">github.com/ehtishamzaki</a>
+  </footer>
+</div>
+</body>
+</html>
